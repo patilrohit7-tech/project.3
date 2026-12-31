@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Youth space (simulated data)</title>
+<style>
+:root{--g:#17633f;--l:#eaf4ee;--t:#17241d;--w:#fff}
+*{box-sizing:border-box}body{margin:0 auto;max-width:40rem;padding:1rem;font:1rem/1.45 system-ui,sans-serif;color:var(--t);background:var(--w)}
+h1{margin:0 0 .5rem;color:var(--g)}h2{font-size:1.05rem;background:var(--g);color:var(--w);padding:.5rem .75rem;margin:1.25rem 0 0;display:flex;justify-content:space-between}
+article{background:var(--l);padding:.75rem;margin-top:2px;overflow-wrap:anywhere}h3{margin:0 0 .25rem;font-size:1rem}p{margin:.25rem 0}
+label{display:block;margin-top:.5rem}select,textarea,button{font:inherit;width:100%;padding:.5rem;border:1px solid var(--g);border-radius:4px}
+button{margin-top:.5rem;background:var(--g);color:var(--w)}summary{color:var(--g);cursor:pointer;padding:.5rem 0}
+</style>
+</head>
+<body>
+<h1>Youth space</h1>
+<p><strong>Simulated data:</strong> all records on this page are fictional.</p>
+<label>Demo view (not a real sign-in)
+<select id="role"><option value="youth">Young person (read only)</option><option value="staff">Staff</option><option value="leader">Youth leader</option></select></label>
+<p id="status" role="status"></p>
+<h2>Ideas</h2>
+<main id="board"></main>
+<div id="records"></div>
+<script src="space-data.js"></script>
+<script>
+const STAGES=['Suggested','Under discussion','Approved','In progress','Done'];
+// Records come from space-data.js. Only idea edits are saved in the browser.
+const KEY='ideaEdits';
+let edits={};
+try{edits=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+const ideas=SPACE_DATA.ideas.map(i=>({...i,...edits[i.id]}));
+const $=id=>document.getElementById(id);
+function el(tag,text,parent){const n=document.createElement(tag);if(text)n.textContent=text;if(parent)parent.append(n);return n}
+const canEdit=()=>['staff','leader'].includes($('role').value);
+
+function updateIdea(id,stage,comment){
+  const idea=ideas.find(i=>i.id===id);
+  if(!canEdit()||!idea||!STAGES.includes(stage))return false;
+  idea.stage=stage;idea.comment=String(comment??'').trim();
+  try{edits[id]={stage:idea.stage,comment:idea.comment};localStorage.setItem(KEY,JSON.stringify(edits))}catch(e){}
+  render();return true;
+}
+function render(){
+  $('board').replaceChildren();
+  // Ideas still pending or rejected in moderation never appear.
+  const shown=ideas.filter(i=>!['pending','rejected'].includes(i.moderation));
+  for(const stage of STAGES){
+    const list=shown.filter(i=>i.stage===stage);
+    const sec=el('section','',$('board'));
+    const h=el('h2','',sec);el('span',stage,h);el('span',String(list.length),h);
+    if(!list.length)el('p','No ideas at this stage.',el('article','',sec));
+    for(const i of list){
+      const a=el('article','',sec);a.dataset.id=i.id;
+      el('h3',i.title,a);
+      el('p','Responsible: '+(i.owner||'Not assigned yet'),a);
+      el('p','Latest update: '+((i.comment||'').trim()||'No update yet'),a);
+      if(!canEdit())continue;
+      const d=el('details','',a);el('summary','Edit stage and update',d);
+      const sl=el('label','Stage',d),sel=el('select','',sl);
+      STAGES.forEach(s=>el('option',s,sel));sel.value=i.stage;
+      const cl=el('label','Short update',d),box=el('textarea','',cl);box.maxLength=160;box.value=i.comment||'';
+      const b=el('button','Save update',d);
+      b.onclick=()=>{if(updateIdea(i.id,sel.value,box.value))$('status').textContent=`Saved "${i.title}" as ${sel.value}.`};
+    }
+  }
+}
+const LABELS={owner:'Responsible'};
+for(const [key,title] of Object.entries({schedule:'Schedule',events:'Events',clubs:'Clubs',rota:'Rota duties'})){
+  const sec=el('section','',$('records'));el('h2',title+' (simulated)',sec);
+  const list=SPACE_DATA[key]||[];
+  if(!list.length)el('p','No records yet.',el('article','',sec));
+  for(const {id,...fields} of list){
+    const a=el('article','',sec);
+    Object.entries(fields).forEach(([k,v],n)=>{
+      if(v)el(n?'p':'h3',n?`${LABELS[k]||k[0].toUpperCase()+k.slice(1)}: ${v}`:v,a)});
+  }
+}
+$('role').onchange=()=>{$('status').textContent='';render()};
+render();
+</script>
+</body>
+</html>
